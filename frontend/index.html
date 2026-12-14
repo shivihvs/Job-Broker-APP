@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Northwind Job Broker — Cluster & Cost Console</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0f172a;
+      --panel-dark: #090d1a;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --indigo: #818cf8;
+      --indigo-btn: #4f46e5;
+      --emerald: #34d399;
+      --emerald-btn: #059669;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 16px;
+    }
+    h1 { color: var(--indigo); font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; }
+    .clock-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--panel);
+      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .clock-val { color: var(--emerald); font-weight: 600; min-width: 82px; }
+    button {
+      cursor: pointer; border: none; border-radius: 6px; padding: 6px 11px;
+      font-size: 0.75rem; font-weight: 600; color: white; background: var(--indigo-btn);
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; }
+    button.demo-btn { background: #0284c7; }
+    button.auto-active { background: var(--emerald-btn); }
+    button.submit-btn { width: 100%; padding: 10px; font-size: 0.875rem; background: var(--emerald-btn); margin-top: 8px; }
+    button.cancel-btn { background: transparent; color: var(--rose); padding: 2px 6px; text-decoration: underline; }
+    .top-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+    @media (max-width: 900px) { .top-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    .card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+    h2 { font-size: 1.1rem; font-weight: 600; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid #334155; border-radius: 6px; padding: 7px 10px; font-size: 0.875rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; text-align: left; }
+    th {
+      color: var(--muted); font-size: 0.75rem; text-transform: uppercase;
+      border-bottom: 1px solid var(--border); padding: 8px;
+    }
+    td { padding: 10px 8px; border-bottom: 1px solid rgba(30, 41, 59, 0.6); }
+    .text-right { text-align: right; }
+    .team-name { color: #a5b4fc; font-weight: 600; }
+    .overhead { color: var(--amber); }
+    .nodes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .node-card {
+      background: var(--panel-dark); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px; font-size: 0.8rem;
+    }
+    .node-card.ready { border-color: rgba(52, 211, 153, 0.5); }
+    .node-card.booting { border-color: rgba(251, 191, 36, 0.5); }
+    .node-card.terminated, .node-card.failed { opacity: 0.55; }
+    .node-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .badge {
+      padding: 2px 7px; border-radius: 4px; font-size: 0.7rem;
+      font-weight: 600; text-transform: uppercase; background: #1e293b; color: var(--muted);
+    }
+    .badge.ready, .badge.running, .badge.succeeded { background: rgba(6, 78, 59, 0.6); color: var(--emerald); }
+    .badge.booting, .badge.prio-high { background: rgba(120, 53, 15, 0.7); color: var(--amber); }
+    .badge.queued, .badge.prio-normal { background: rgba(30, 58, 138, 0.6); color: #93c5fd; }
+    .badge.prio-low { background: #1e293b; color: #94a3b8; }
+    .badge.failed, .badge.cancelled { background: rgba(136, 19, 55, 0.6); color: var(--rose); }
+    .rank-pill {
+      display: inline-block; background: #312e81; color: #c7d2fe;
+      font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-right: 4px;
+    }
+    .empty { text-align: center; color: #64748b; padding: 24px; font-size: 0.875rem; }
+    .gpu-bar {
+      height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; margin-top: 8px;
+    }
+    .gpu-bar-fill { height: 100%; background: var(--emerald); transition: width 0.2s; }
+    #error-banner {
+      display: none; background: rgba(136, 19, 55, 0.4); border: 1px solid var(--rose);
+      color: #fecdd3; padding: 12px 16px; border-radius: 8px; font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="error-banner"></div>
+
+    <header>
+      <div>
+        <h1>Northwind Job Broker</h1>
+        <p class="subtitle">Tenant-Isolated GPU Scheduler &amp; FinOps Attribution</p>
+      </div>
+      <div class="clock-bar">
+        <span class="subtitle">SIM CLOCK:</span>
+        <span id="sim-clock" class="mono clock-val">0h 0m 0s</span>
+        <button onclick="advance(60)">+1m</button>
+        <button onclick="advance(300)">+5m</button>
+        <button onclick="advance(900)">+15m</button>
+        <button id="auto-btn" class="secondary" onclick="toggleAuto()">&#9654; Auto-Tick</button>
+        <button class="demo-btn" onclick="loadDemoScenario()">Load Demo Mix</button>
+      </div>
+    </header>
+
+    <div class="top-grid">
+      <!-- Submit Job -->
+      <div class="card">
+        <div class="card-header"><h2>Submit GPU Job</h2></div>
+        <div class="form-grid">
+          <div>
+            <label for="team">Team</label>
+            <select id="team">
+              <option value="vision">vision</option>
+              <option value="nlp">nlp</option>
+              <option value="speech">speech</option>
+              <option value="forecast">forecast</option>
+              <option value="platform">platform</option>
+            </select>
+          </div>
+          <div>
+            <label for="gpus">GPUs</label>
+            <select id="gpus">
+              <option value="1">1 GPU</option>
+              <option value="2" selected>2 GPUs</option>
+              <option value="4">4 GPUs</option>
+              <option value="8">8 GPUs</option>
+            </select>
+          </div>
+          <div>
+            <label for="est_min">Est. Minutes</label>
+            <input id="est_min" type="number" min="1" value="15" />
+          </div>
+          <div>
+            <label for="priority">Priority</label>
+            <select id="priority">
+              <option value="low">low (spot / preemptible)</option>
+              <option value="normal" selected>normal (on-demand)</option>
+              <option value="high">high (preempts low)</option>
+            </select>
+          </div>
+        </div>
+        <button class="submit-btn" onclick="submitJob()">Enqueue Job</button>
+        <p class="subtitle" style="margin-top: 10px; font-size: 0.75rem;">
+          Tip: New nodes take <strong>4–8 min</strong> to boot. Click <strong>+5m</strong> or <strong>Auto-Tick</strong> to advance simulated time.
+        </p>
+      </div>
+
+      <!-- Cost Attribution -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Cost Attribution by Team</h2>
+          <span class="subtitle">Direct GPU-hrs + Proportional Idle/Boot Overhead</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Team</th>
+              <th>GPU-Hours</th>
+              <th>Direct Compute</th>
+              <th>Idle / Boot Overhead</th>
+              <th class="text-right">Total Cost</th>
+            </tr>
+          </thead>
+          <tbody id="costs-body">
+            <tr><td colspan="5" class="empty">Loading cost data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Cluster Nodes -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Cluster Nodes (Max 10 Alive)</h2>
+        <span class="subtitle">Tenant-isolated &bull; 4–8m boot &bull; 10m min billing &bull; 5m idle reaper</span>
+      </div>
+      <div id="nodes-grid" class="nodes-grid">
+        <div class="empty">Loading nodes...</div>
+      </div>
+    </div>
+
+    <!-- Job Queue & History -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Scheduler Queue &amp; Execution History</h2>
+        <span class="subtitle">Ordered by: Running &rarr; Priority (High &gt; Normal &gt; Low) &amp; Fair-Share Rank &rarr; Completed</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Queue Rank / ID</th>
+            <th>Team</th>
+            <th>GPUs</th>
+            <th>Duration</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Assigned Node</th>
+            <th>Preemptions</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody id="jobs-body">
+          <tr><td colspan="9" class="empty">Loading jobs...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let autoTimer = null;
+    const PRIO_WEIGHT = { high: 3, normal: 2, low: 1 };
+
+    function showError(msg) {
+      const el = document.getElementById('error-banner');
+      el.style.display = 'block';
+      el.textContent = 'API Connection Error: ' + msg;
+    }
+
+    function formatTime(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      return `${h}h ${m}m ${s}s`;
+    }
+
+    function toggleAuto() {
+      const btn = document.getElementById('auto-btn');
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        btn.textContent = '▶ Auto-Tick';
+        btn.classList.remove('auto-active');
+      } else {
+        btn.textContent = '⏸ Auto-Tick (1m/s)';
+        btn.classList.add('auto-active');
+        autoTimer = setInterval(() => advance(60), 1000);
+      }
+    }
+
+    async function loadDemoScenario() {
+      const demoJobs = [
+        { team: 'vision', gpus: 2, estimated_minutes: 25, priority: 'low' },
+        { team: 'vision', gpus: 2, estimated_minutes: 20, priority: 'low' },
+        { team: 'nlp', gpus: 4, estimated_minutes: 15, priority: 'normal' },
+        { team: 'vision', gpus: 4, estimated_minutes: 10, priority: 'high' },
+        { team: 'speech', gpus: 1, estimated_minutes: 12, priority: 'normal' },
+      ];
+      for (const j of demoJobs) {
+        await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...j,
+            actual_minutes: j.estimated_minutes,
+            idempotency_key: `demo-${j.team}-${j.priority}-${Date.now()}-${Math.random()}`
+          })
+        });
+      }
+      await refresh();
+    }
+
+    async function refresh() {
+      try {
+        const [stateRes, costRes] = await Promise.all([
+          fetch('/api/state').then(r => { if (!r.ok) throw new Error(r.statusText); return r.json(); }),
+          fetch('/api/costs').then(r => { if (!r.ok) throw new Error(r.statusText); return r.json(); })
+        ]);
+        document.getElementById('error-banner').style.display = 'none';
+        const simTime = stateRes.sim_time_seconds || 0;
+        document.getElementById('sim-clock').textContent = formatTime(simTime);
+        renderCosts(costRes.teams || []);
+        renderNodes(stateRes.nodes || [], stateRes.jobs || []);
+        renderJobs(stateRes.jobs || [], costRes.teams || [], simTime);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function renderCosts(teams) {
+      const tbody = document.getElementById('costs-body');
+      if (!teams.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">No completed/reaped billing records yet. Advance the clock to complete jobs.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = teams.map(t => `
+        <tr>
+          <td class="team-name">${t.team}</td>
+          <td>${Number(t.gpu_hours).toFixed(3)}</td>
+          <td>$${Number(t.compute_cost).toFixed(2)}</td>
+          <td class="overhead">$${Number(t.overhead_cost).toFixed(2)}</td>
+          <td class="text-right mono"><strong>$${Number(t.total_cost).toFixed(2)}</strong></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderNodes(nodes, jobs) {
+      const grid = document.getElementById('nodes-grid');
+      if (!nodes.length) {
+        grid.innerHTML = '<div class="empty" style="grid-column: 1 / -1;">No nodes provisioned yet. Click "Load Demo Mix" or "Enqueue Job".</div>';
+        return;
+      }
+      grid.innerHTML = nodes.map(n => {
+        const usedGpus = jobs
+          .filter(j => j.node_id === n.node_id && j.status === 'running')
+          .reduce((sum, j) => sum + j.gpus, 0);
+        const pct = Math.round((usedGpus / n.total_gpus) * 100);
+        return `
+          <div class="node-card ${n.state}">
+            <div class="node-top">
+              <strong class="mono">${n.node_type}</strong>
+              <span class="badge ${n.state}">${n.state}</span>
+            </div>
+            <div class="mono subtitle" style="font-size:0.75rem; margin-bottom:6px;">${n.node_id}</div>
+            <div>Team: <span class="team-name">${n.assigned_team || 'unassigned'}</span></div>
+            <div>GPUs: <strong>${usedGpus}/${n.total_gpus}</strong> used | $${n.hourly_rate}/hr ${n.interruptible ? '(Spot)' : ''}</div>
+            <div class="gpu-bar"><div class="gpu-bar-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderJobs(jobs, teams, simTime) {
+      const tbody = document.getElementById('jobs-body');
+      if (!jobs.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="empty">Queue is empty.</td></tr>';
+        return;
+      }
+
+      const usageMap = {};
+      teams.forEach(t => usageMap[t.team] = t.gpu_hours || 0);
+
+      // Sort jobs to reflect actual scheduler priority & fair-share alignment
+      const running = jobs.filter(j => j.status === 'running');
+      const queued = jobs.filter(j => j.status === 'queued').sort((a, b) => {
+        const pDiff = (PRIO_WEIGHT[b.priority] || 0) - (PRIO_WEIGHT[a.priority] || 0);
+        if (pDiff !== 0) return pDiff;
+        const scoreA = Math.max(0.1, (simTime - a.submitted_at) / 60) / (1 + (usageMap[a.team] || 0));
+        const scoreB = Math.max(0.1, (simTime - b.submitted_at) / 60) / (1 + (usageMap[b.team] || 0));
+        return scoreB - scoreA;
+      });
+      const finished = jobs.filter(j => !['running', 'queued'].includes(j.status));
+
+      const ordered = [...running, ...queued, ...finished];
+      let queueRank = 0;
+
+      tbody.innerHTML = ordered.map(j => {
+        let rankBadge = '';
+        if (j.status === 'queued') {
+          queueRank++;
+          rankBadge = `<span class="rank-pill">#${queueRank}</span>`;
+        }
+        const ranMin = (j.run_seconds / 60).toFixed(1);
+        return `
+          <tr>
+            <td class="mono" style="font-size:0.75rem;">${rankBadge}${j.job_id}</td>
+            <td class="team-name">${j.team}</td>
+            <td>${j.gpus}</td>
+            <td>${ranMin}m / ${j.estimated_minutes}m</td>
+            <td><span class="badge prio-${j.priority}">${j.priority}</span></td>
+            <td><span class="badge ${j.status}">${j.status}</span></td>
+            <td class="mono subtitle" style="font-size:0.75rem;">${j.node_id || '-'}</td>
+            <td>${j.preemptions}</td>
+            <td class="text-right">
+              ${(j.status === 'queued' || j.status === 'running')
+                ? `<button class="cancel-btn" onclick="cancelJob('${j.job_id}')">Cancel</button>`
+                : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function submitJob() {
+      const team = document.getElementById('team').value;
+      const gpus = Number(document.getElementById('gpus').value);
+      const estimated_minutes = Number(document.getElementById('est_min').value);
+      const priority = document.getElementById('priority').value;
+
+      await fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          team,
+          gpus,
+          estimated_minutes,
+          priority,
+          actual_minutes: estimated_minutes,
+          idempotency_key: `${team}-${Date.now()}`
+        })
+      });
+      await refresh();
+    }
+
+    async function cancelJob(jobId) {
+      await fetch(`/api/jobs/${jobId}/cancel`, { method: 'POST' });
+      await refresh();
+    }
+
+    async function advance(seconds) {
+      await fetch(`/api/sim/advance?seconds=${seconds}`, { method: 'POST' });
+      await refresh();
+    }
+
+    refresh();
+  </script>
+</body>
+</html>
